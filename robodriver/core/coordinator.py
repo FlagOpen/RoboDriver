@@ -64,6 +64,7 @@ class Coordinator:
 
         self.record = None
         self.inferencer = None
+        self._rerun_grpc_uri: Optional[str] = None
 
     ####################### Client Start/Stop ############################
     async def start(self):
@@ -214,13 +215,24 @@ class Coordinator:
                 await self.send_response("finish_collection", "fail")
                 return
 
+            if self.record is None or not self.recording:
+                await self.send_response("finish_collection", "fail", {"error": "当前没有进行中的采集"})
+                return
+
             if not self.saveing and self.record.save_data is None:
                 # 如果不在保存状态，立即停止记录并保存
                 self.saveing = True
-                self.record.stop()
-                self.record.save()
-                self.recording = False
-                self.saveing = False
+                try:
+                    self.record.stop()
+                    self.record.save()
+                    self.recording = False
+                except Exception as exc:
+                    logger.exception("完成采集失败")
+                    self.recording = False
+                    await self.send_response("finish_collection", "fail", {"error": str(exc)})
+                    return
+                finally:
+                    self.saveing = False
 
             # 如果正在保存，循环等待直到 self.record.save_data 有数据
             while self.saveing:
@@ -313,18 +325,20 @@ class Coordinator:
             # 用于通知replay线程停止的事件
             stop_event = threading.Event()
 
+            grpc_uri = self._ensure_rerun_started()
+
             def visual_worker():
                 """visual工作线程函数"""
                 try:
-                    # 主线程执行可视化（阻塞直到窗口关闭或超时）
                     visualize_dataset(
                         dataset,
-                        mode="local",
+                        mode="distant",
                         episode_index=ep_index,
                         web_port=RERUN_WEB_PORT,
                         ws_port=RERUN_WS_PORT,
-                        stop_event=stop_event,  # 需要replay函数支持stop_event参数
+                        stop_event=stop_event,
                         open_browser=False,
+                        grpc_uri=grpc_uri,
                     )
                 except Exception as e:
                     error_queue.put(e)
@@ -346,7 +360,7 @@ class Coordinator:
             await self.send_response("start_replay", "success", response_data)
 
             try:
-                replay(replay_cfg)
+                await asyncio.to_thread(replay, replay_cfg)
 
             finally:
                 # 无论可视化是否正常结束，都通知replay线程停止
@@ -614,6 +628,32 @@ class Coordinator:
             logger.error(f"发送响应失败 [{cmd}]: {e}")
 
     ####################### Robot API ############################
+    def _ensure_rerun_started(self) -> str:
+        """Start the rerun gRPC and web servers on first replay; reuse URI afterwards."""
+        if self._rerun_grpc_uri is None:
+            import rerun as rr
+            import socket
+            rr.init("robodriver_replay", spawn=False)
+            self._rerun_grpc_uri = rr.serve_grpc(grpc_port=RERUN_WS_PORT)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                s = socket.socket()
+                s.settimeout(0.2)
+                try:
+                    s.connect(("127.0.0.1", RERUN_WS_PORT))
+                    break
+                except OSError:
+                    time.sleep(0.05)
+                finally:
+                    s.close()
+            rr.serve_web_viewer(
+                open_browser=False,
+                connect_to=self._rerun_grpc_uri,
+                web_port=RERUN_WEB_PORT,
+            )
+            logger.info("Rerun 服务已启动: grpc=%s, web_port=%d", self._rerun_grpc_uri, RERUN_WEB_PORT)
+        return self._rerun_grpc_uri
+
     def stream_info(self, info: Dict[str, int]):
         self.cameras = info.copy()
         logger.info(f"更新摄像头信息: {self.cameras}")
@@ -652,17 +692,27 @@ class Coordinator:
             logger.error(f"同步流信息异常: {e}")
 
     async def update_stream_async(self, name, frame):
-        _, jpeg = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80])
+        # JPEG encoding is CPU-bound; do not block the control event loop.
+        success, jpeg = await asyncio.to_thread(
+            cv2.imencode, ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+        )
+        if not success:
+            logger.warning("Could not encode preview frame: %s", name)
+            return
+        await self.update_stream_jpeg_async(name, jpeg.tobytes())
+
+    async def update_stream_jpeg_async(self, name: str, jpeg: bytes) -> None:
+        """Upload an already encoded JPEG preview; recording never uses this path."""
         url = f"{self.server_url}/robot/update_stream/{self.cameras[name]}"
         try:
-            # 超时给短一点，丢几帧对视频流影响不大
+            # Five cameras may compete for server connections; 0.2s was too short.
             async with self.session.post(
-                url, data=jpeg.tobytes(), timeout=aiohttp.ClientTimeout(total=0.2)
+                url, data=jpeg, timeout=aiohttp.ClientTimeout(total=1.0)
             ) as resp:
                 if resp.status != 200:
                     txt = await resp.text()
                     logger.error(f"Server error {resp.status}: {txt}")
-        except asyncio.TimeoutError:
-            logger.warning("update_stream timeout")
+        except (asyncio.TimeoutError, aiohttp.ServerTimeoutError):
+            logger.warning("update_stream timeout (camera=%s, HTTP response exceeded 1s)", name)
         except Exception as e:
-            logger.error("update_stream exception:", e)
+            logger.error("update_stream exception (camera=%s): %s", name, e)
