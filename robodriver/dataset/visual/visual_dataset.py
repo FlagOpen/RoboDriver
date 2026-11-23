@@ -120,6 +120,7 @@ def visualize_dataset(
     run_duration: float = 0.0,
     stop_event: Event | None = None,
     open_browser: bool = True,
+    grpc_uri: str | None = None,
 ) -> Path | None:
     if save:
         assert (
@@ -143,16 +144,16 @@ def visualize_dataset(
         raise ValueError(mode)
     logging.basicConfig(level=logging.DEBUG)
 
-    spawn_local_viewer = mode == "local" and not save
-    rr.init(f"{repo_id}/episode_{episode_index}", spawn=spawn_local_viewer)
-
-    # Manually call python garbage collector after `rr.init` to avoid hanging in a blocking flush
-    # when iterating on a dataloader with `num_workers` > 0
-    # TODO(rcadene): remove `gc.collect` when rerun version 0.16 is out, which includes a fix
-    # gc.collect()
+    if grpc_uri is not None:
+        rec = rr.RecordingStream(f"{repo_id}/episode_{episode_index}")
+        rec.connect_grpc(grpc_uri)
+    else:
+        spawn_local_viewer = mode == "local" and not save
+        rr.init(f"{repo_id}/episode_{episode_index}", spawn=spawn_local_viewer)
+        rec = rr
 
     try:
-        if mode == "distant":
+        if grpc_uri is None and mode == "distant":
             server_uri = rr.serve_grpc(grpc_port=ws_port)
             rr.serve_web_viewer(open_browser=open_browser, connect_to=server_uri, web_port=web_port)
         logging.info("Logging to Rerun")
@@ -160,54 +161,46 @@ def visualize_dataset(
         for batch in tqdm.tqdm(dataloader, total=len(dataloader)):
             # iterate over the batch
             for i in range(len(batch["index"])):
-                rr.set_time("frame_index", sequence=batch["frame_index"][i].item())
-                rr.set_time("timestamp", timestamp=batch["timestamp"][i].item())
+                rec.set_time("frame_index", sequence=batch["frame_index"][i].item())
+                rec.set_time("timestamp", timestamp=batch["timestamp"][i].item())
                 # display each camera image
                 for key in dataset.meta.camera_keys:
-                    # rr.log(key, rr.Image(to_hwc_uint8_numpy(batch[key][i])))
-
                     if "depth" in key:
                         continue
-                    # TODO(rcadene): add `.compress()`? is it lossless?
-                    # rr.log(key, rr.Image(to_hwc_uint8_numpy(batch[key][i])))
                     if len(dataset.meta.video_keys) > 0:
-                        # dataset.meta.video_path
-                        rr.log(key, rr.Image(to_hwc_uint8_numpy(batch[key][i])))
+                        rec.log(key, rr.Image(to_hwc_uint8_numpy(batch[key][i])))
                     elif len(dataset.meta.image_keys) > 0:
                         img_path = dataset.root / dataset.meta.get_image_file_path(
                             img_key=key,
                             ep_index=episode_index,
                             frame_index=batch["frame_index"][i],
                         )
-                        # 1. 验证路径是否存在
                         if not Path(img_path).exists():
                             raise FileNotFoundError(
                                 f"Image path does not exist: {img_path}"
                             )
                         img = cv2.imread(img_path)
-
                         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-
-                        rr.log(key, rr.Image(img))
+                        rec.log(key, rr.Image(img))
 
                 # display each dimension of action space (e.g. actuators command)
                 if "action" in batch:
                     for dim_idx, val in enumerate(batch["action"][i]):
-                        rr.log(f"action/{dim_idx}", rr.Scalars(val.item()))
+                        rec.log(f"action/{dim_idx}", rr.Scalars(val.item()))
 
                 # display each dimension of observed state space (e.g. agent position in joint space)
                 if "observation.state" in batch:
                     for dim_idx, val in enumerate(batch["observation.state"][i]):
-                        rr.log(f"state/{dim_idx}", rr.Scalars(val.item()))
+                        rec.log(f"state/{dim_idx}", rr.Scalars(val.item()))
 
                 if "next.done" in batch:
-                    rr.log("next.done", rr.Scalars(batch["next.done"][i].item()))
+                    rec.log("next.done", rr.Scalars(batch["next.done"][i].item()))
 
                 if "next.reward" in batch:
-                    rr.log("next.reward", rr.Scalars(batch["next.reward"][i].item()))
+                    rec.log("next.reward", rr.Scalars(batch["next.reward"][i].item()))
 
                 if "next.success" in batch:
-                    rr.log("next.success", rr.Scalars(batch["next.success"][i].item()))
+                    rec.log("next.success", rr.Scalars(batch["next.success"][i].item()))
 
         if mode == "local" and save:
             # save .rrd locally
@@ -236,7 +229,10 @@ def visualize_dataset(
                     print("\nCtrl-C received. Exiting.")
 
     finally:
-        rr.disconnect()
+        if grpc_uri is not None:
+            rec.disconnect()
+        else:
+            rr.disconnect()
 
 
 def main():

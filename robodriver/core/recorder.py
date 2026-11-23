@@ -138,6 +138,19 @@ class Record:
             teleop.action_features if teleop is not None else robot.action_features
         )
 
+        observation_features = dict(robot.observation_features)
+        current_observation, _, _, _ = daemon.get_record_snapshot()
+        if current_observation is not None:
+            missing_cameras = [
+                key
+                for key, ft in observation_features.items()
+                if isinstance(ft, tuple) and current_observation.get(key) is None
+            ]
+            for key in missing_cameras:
+                del observation_features[key]
+            if missing_cameras:
+                logger.warning(f"以下相机当前无数据，本次采集不保存: {missing_cameras}")
+
         dataset_features = combine_feature_dicts(
             aggregate_pipeline_dataset_features(
                 pipeline=teleop_action_processor,
@@ -147,7 +160,7 @@ class Record:
             aggregate_pipeline_dataset_features(
                 pipeline=robot_observation_processor,
                 initial_features=create_initial_features(
-                    observation=robot.observation_features
+                    observation=observation_features
                 ),
                 use_videos=record_cfg.video,
             ),

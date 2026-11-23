@@ -113,7 +113,8 @@ async def async_main(cfg: ControlPipelineConfig):
     try:
         while True:
             tick_start = time.monotonic()
-            daemon.update()
+            # update() sleeps to hold DEFAULT_FPS; run it off the event loop so preview uploads keep flowing.
+            await asyncio.to_thread(daemon.update)
             observation = daemon.get_observation()
 
             if teleop is not None:

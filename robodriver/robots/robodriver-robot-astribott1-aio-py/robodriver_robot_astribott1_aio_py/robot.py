@@ -60,6 +60,7 @@ class AstribotT1AioPyRobot(Robot):
         self._last_action_callback_counts: Dict[str, int] = {}
         self._last_read_ts: Dict[str, float] = {}
         self._new_reads: Dict[str, int] = {}
+        self._missing_cameras: set = set()
 
     # ========= features =========
 
@@ -233,8 +234,13 @@ class AstribotT1AioPyRobot(Robot):
         for image_key in self.config.camera_name_map:
             frame = images_snapshot.get(image_key)
             if frame is None:
-                logger.warning(f"相机 {image_key} 本帧无数据")
+                if image_key not in self._missing_cameras:
+                    self._missing_cameras.add(image_key)
+                    logger.warning(f"相机 {image_key} 无数据，恢复前不再重复提示")
                 continue
+            if image_key in self._missing_cameras:
+                self._missing_cameras.discard(image_key)
+                logger.info(f"相机 {image_key} 已恢复数据")
             obs_dict[image_key] = frame
         self.logs["read_cameras_dt_s"] = time.perf_counter() - start
 

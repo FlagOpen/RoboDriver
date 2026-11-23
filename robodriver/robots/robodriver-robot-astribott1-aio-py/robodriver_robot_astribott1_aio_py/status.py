@@ -81,8 +81,8 @@ class AstribotT1AioPyRobotStatus(RobotStatus):
             information=[
                 CameraInfo(name="image_head_left",  chinese_name="头部左目",  type="双目立体相机", width=1136, height=640),
                 CameraInfo(name="image_head_right", chinese_name="头部右目",  type="双目立体相机", width=1136, height=640),
-                CameraInfo(name="image_hand_left",  chinese_name="左腕D405",  type="深度相机",    width=1280, height=720),
-                CameraInfo(name="image_hand_right", chinese_name="右腕D405",  type="深度相机",    width=1280, height=720),
+                CameraInfo(name="image_hand_left",  chinese_name="左腕D405",  type="深度相机",    width=640,  height=360),
+                CameraInfo(name="image_hand_right", chinese_name="右腕D405",  type="深度相机",    width=640,  height=360),
                 CameraInfo(name="image_anjia",      chinese_name="Anjia相机", type="彩色相机",    width=640,  height=360),
             ]
         )

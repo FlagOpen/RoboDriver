@@ -64,6 +64,7 @@ class Coordinator:
 
         self.record = None
         self.inferencer = None
+        self._rerun_grpc_uri: Optional[str] = None
 
     ####################### Client Start/Stop ############################
     async def start(self):
@@ -324,18 +325,20 @@ class Coordinator:
             # 用于通知replay线程停止的事件
             stop_event = threading.Event()
 
+            grpc_uri = self._ensure_rerun_started()
+
             def visual_worker():
                 """visual工作线程函数"""
                 try:
-                    # 主线程执行可视化（阻塞直到窗口关闭或超时）
                     visualize_dataset(
                         dataset,
-                        mode="local",
+                        mode="distant",
                         episode_index=ep_index,
                         web_port=RERUN_WEB_PORT,
                         ws_port=RERUN_WS_PORT,
-                        stop_event=stop_event,  # 需要replay函数支持stop_event参数
+                        stop_event=stop_event,
                         open_browser=False,
+                        grpc_uri=grpc_uri,
                     )
                 except Exception as e:
                     error_queue.put(e)
@@ -357,7 +360,7 @@ class Coordinator:
             await self.send_response("start_replay", "success", response_data)
 
             try:
-                replay(replay_cfg)
+                await asyncio.to_thread(replay, replay_cfg)
 
             finally:
                 # 无论可视化是否正常结束，都通知replay线程停止
@@ -581,6 +584,32 @@ class Coordinator:
             logger.error(f"发送响应失败 [{cmd}]: {e}")
 
     ####################### Robot API ############################
+    def _ensure_rerun_started(self) -> str:
+        """Start the rerun gRPC and web servers on first replay; reuse URI afterwards."""
+        if self._rerun_grpc_uri is None:
+            import rerun as rr
+            import socket
+            rr.init("robodriver_replay", spawn=False)
+            self._rerun_grpc_uri = rr.serve_grpc(grpc_port=RERUN_WS_PORT)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                s = socket.socket()
+                s.settimeout(0.2)
+                try:
+                    s.connect(("127.0.0.1", RERUN_WS_PORT))
+                    break
+                except OSError:
+                    time.sleep(0.05)
+                finally:
+                    s.close()
+            rr.serve_web_viewer(
+                open_browser=False,
+                connect_to=self._rerun_grpc_uri,
+                web_port=RERUN_WEB_PORT,
+            )
+            logger.info("Rerun 服务已启动: grpc=%s, web_port=%d", self._rerun_grpc_uri, RERUN_WEB_PORT)
+        return self._rerun_grpc_uri
+
     def stream_info(self, info: Dict[str, int]):
         self.cameras = info.copy()
         logger.info(f"更新摄像头信息: {self.cameras}")
