@@ -104,6 +104,7 @@ RoboDriver has completed adaptation for multiple mainstream robots. Examples by 
 | GALAXEALITE | Based on Galaxealite, dual-arm 6DOF+end gripper, ROS1 integration | [robodriver/robots/robodriver-robot-galaxealite-aio-ros1](./robodriver/robots/robodriver-robot-galaxealite-aio-ros1) | [<img src="https://avatars.githubusercontent.com/liuyou" width="50" height="50">](https://github.com/liuyou) |
 | Realman Robot Arm | Based on Realman, 6DOF+force control module, 3*RealSense cameras | [robodriver/robots/robodriver-robot-realman-aio-ros1](./robodriver/robots/robodriver-robot-realman-aio-ros1) | [<img src="https://avatars.githubusercontent.com/zhanglei-web" width="50" height="50">](https://github.com/zhanglei-web) |
 | Leju Kuavo 4 Pro | Leju Kuavo 4 Pro robot data collection program | [robodriver/robots/robodriver-robot-leju-kuavo-teleoperate-ros1](./robodriver/robots/robodriver-robot-leju-kuavo-teleoperate-ros1) | [<img src="https://avatars.githubusercontent.com/dirk656" width="50" height="50">](https://github.com/dirk656) |
+| LinkerBot | LinkerBot robot AIO ROS1 integration example, contributed by Yaoxing Technology (Beijing) Co., Ltd. | [robodriver/robots/robodriver-robot-linkerbot-aio-ros1-main](./robodriver/robots/robodriver-robot-linkerbot-aio-ros1-main) | [<img src="https://avatars.githubusercontent.com/Viola-ZYC" width="50" height="50">](https://github.com/Viola-ZYC) |
 
 ### 🔌 ROS2 Integration
 | Robot Model | Description | Code Link | Contributor |

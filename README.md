@@ -102,6 +102,7 @@ RoboDriver 已完成多款主流机器人的适配，按接入方式示例如下
 | GALAXEALITE | 基于Galaxealite，双臂6DOF+末端夹爪，ROS1 接入 | [robodriver/robots/robodriver-robot-galaxealite-aio-ros1](./robodriver/robots/robodriver-robot-galaxealite-aio-ros1) | [<img src="https://avatars.githubusercontent.com/liuyou" width="50" height="50">](https://github.com/liuyou) |
 | Realman 机械臂 | 基于Realman，6DOF+力控模块，3*RealSense相机 | [robodriver/robots/robodriver-robot-realman-aio-ros1](./robodriver/robots/robodriver-robot-realman-aio-ros1) | [<img src="https://avatars.githubusercontent.com/zhanglei-web" width="50" height="50">](https://github.com/zhanglei-web) |
 | 乐聚 Kuavo 4 Pro | 乐聚kuavo4Pro机器人数采程序 | [robodriver/robots/robodriver-robot-leju-kuavo-teleoperate-ros1](./robodriver/robots/robodriver-robot-leju-kuavo-teleoperate-ros1) | [<img src="https://avatars.githubusercontent.com/dirk656" width="50" height="50">](https://github.com/dirk656) |
+| LinkerBot | LinkerBot 机器人 AIO ROS1 接入示例，贡献单位：耀行科技（北京）有限公司 | [robodriver/robots/robodriver-robot-linkerbot-aio-ros1-main](./robodriver/robots/robodriver-robot-linkerbot-aio-ros1-main) | [<img src="https://avatars.githubusercontent.com/Viola-ZYC" width="50" height="50">](https://github.com/Viola-ZYC) |
 
 ### 🔌 ROS2 接入
 | 机器人型号 | 简介 | 代码链接 | 贡献人 |
